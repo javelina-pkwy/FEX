@@ -1,0 +1,32 @@
+name: PC53 ASM tests on x64
+
+on:
+  push:
+    branches: [ci/pc53-asm-x64]
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+    - uses: actions/checkout@v4
+    - name: Submodules
+      run: git submodule update --init --depth 1 External/fmt External/xxhash External/Catch2 External/range-v3 External/unordered_dense External/rpmalloc External/jemalloc_glibc External/vixl External/zydis External/tracy External/drm-headers External/Vulkan-Headers Source/Common/cpp-optparse
+    - name: Packages
+      run: sudo apt-get update && sudo apt-get install -y clang lld nasm ninja-build cmake
+    - name: CPU
+      run: grep -m1 "model name" /proc/cpuinfo
+    - name: Configure
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=False -DENABLE_ASSERTIONS=True -DENABLE_X86_HOST_DEBUG=True -DBUILD_FEXCONFIG=OFF -DBUILD_THUNKS=OFF
+    - name: Build
+      run: cmake --build build --target TestHarnessRunner asm_files
+    - name: PC53 tests
+      working-directory: build
+      run: ctest --output-on-failure -R 'host/Test_64Bit_X87/PC53_'
+    - name: Negative control must fail
+      if: ${{ always() }}
+      working-directory: build
+      run: |
+        if ctest --output-on-failure -R 'host/Test_64Bit_X87/NegCtl_PC53'; then exit 1; fi
