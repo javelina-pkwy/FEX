@@ -1,0 +1,19 @@
+name: ci-posix-signal-native
+on:
+  push:
+    branches: [ci/posix-signal-native-x64]
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch test binaries
+        run: git submodule update --init --depth 1 External/fex-posixtest-bins External/fex-gvisor-tests-bins
+      - name: Host info
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo
+          ldd --version | head -1
+      - name: Run tests natively
+        run: ./ci/run-native.sh
