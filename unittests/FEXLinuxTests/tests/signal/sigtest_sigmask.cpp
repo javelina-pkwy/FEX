@@ -36,7 +36,10 @@ TEST_CASE("Signals: sigmask") {
   REQUIRE(sigaction(SIGN, &act, NULL) == 0);
 
   // Block a signal so the handler can find it in the frame
-  REQUIRE(sighold(SIGUSR1) == 0);
+  sigset_t blocked;
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGUSR1);
+  REQUIRE(sigprocmask(SIG_BLOCK, &blocked, NULL) == 0);
 
   loop = true;
   while (loop) {

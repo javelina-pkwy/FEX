@@ -73,8 +73,9 @@ TEST_CASE("Signals: samask") {
   sigset_t old;
   sigprocmask(0, 0, &old);
   sigprocmask(SIG_SETMASK, &old, 0);
-  sighold(SIGUSR1);
-  sighold(40);
+  sigaddset(&old, SIGUSR1);
+  sigaddset(&old, 40);
+  sigprocmask(SIG_SETMASK, &old, 0);
 
   while (loop) {
     printf("Inside last loop, raising signal\n");
