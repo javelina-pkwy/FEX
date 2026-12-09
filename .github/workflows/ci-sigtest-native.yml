@@ -1,0 +1,37 @@
+name: ci-sigtest-native
+on:
+  push:
+    branches: [ci/sigtest-frame-mask-x64]
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          git submodule update --init --depth 1 External/Catch2
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld gcc-multilib g++-multilib ninja-build
+      - name: Host info
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo
+          ldd --version | head -1
+          clang --version | head -1
+      - name: Build
+        run: |
+          for b in 64 32; do
+            cmake -G Ninja -S unittests/FEXLinuxTests/tests -B build$b -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/Data/CMake/toolchain_x86_$b.cmake -DENABLE_CLANG_THUNKS=True -DBITNESS=$b
+            cmake --build build$b --target sigtest_samask.$b sigtest_sigmask.$b
+          done
+      - name: Run tests natively
+        run: |
+          rc=0
+          for b in 64 32; do for t in sigtest_samask sigtest_sigmask; do
+            pass=0
+            for i in $(seq 20); do if ./build$b/$t.$b > out.txt 2>&1; then pass=$((pass+1)); fi; done
+            echo "RESULT $t.$b $pass/20 : $(tail -3 out.txt | tr '\n' ' ')"
+            if [ $pass != 20 ]; then rc=1; cat out.txt; fi
+          done; done
+          exit $rc

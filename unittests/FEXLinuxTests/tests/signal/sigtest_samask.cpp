@@ -9,6 +9,7 @@ volatile bool loop = true;
 volatile bool last = false;
 volatile int count = 0;
 volatile int count2 = 0;
+volatile bool frame_ok = false;
 
 // OPTIONS
 // TESTSIGPROCMASK
@@ -22,6 +23,16 @@ void sig_handler(int signum) {
 
   if (last) {
     printf("Handling last raise\n");
+#ifdef __i386__
+    // The 32-bit signal frame starts at our return address: pretcode, signum, sigcontext, unused fpstate, extramask.
+    // test if it has the sigmask from before the handler, then replace it. Signals 40 and 41 are in the extramask.
+    // If volatile isn't used then the compiler can optimize the writes out.
+    auto sc = (volatile struct sigcontext*)((char*)__builtin_frame_address(0) + 12);
+    auto extramask = (volatile unsigned*)((char*)(sc + 1) + sizeof(struct _fpstate));
+    frame_ok = sc->oldmask == 1U << (SIGUSR1 - 1) && *extramask == 1U << (40 - 33);
+    sc->oldmask = 1U << (SIGUSR2 - 1);
+    *extramask = 1U << (41 - 33);
+#endif
     return;
   }
 
@@ -62,10 +73,20 @@ TEST_CASE("Signals: samask") {
   sigset_t old;
   sigprocmask(0, 0, &old);
   sigprocmask(SIG_SETMASK, &old, 0);
+  sighold(SIGUSR1);
+  sighold(40);
 
   while (loop) {
     printf("Inside last loop, raising signal\n");
     raise(SIGN);
     REQUIRE_FALSE(loop);
   }
+
+#ifdef __i386__
+  // test if the handler found the sigmask in its signal frame, and if the signal return set the sigmask that it put there
+  CHECK(frame_ok);
+  sigprocmask(0, 0, &old);
+  CHECK((sigismember(&old, SIGUSR2) == 1 && sigismember(&old, 41) == 1));
+  CHECK((sigismember(&old, SIGUSR1) == 0 && sigismember(&old, 40) == 0));
+#endif
 }
